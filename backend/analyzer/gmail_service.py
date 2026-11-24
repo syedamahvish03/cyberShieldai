@@ -1,6 +1,8 @@
 import base64
 import json
+import logging
 import re
+import traceback
 from datetime import timedelta
 from urllib.parse import urlencode, urlsplit
 from urllib.error import HTTPError, URLError
@@ -15,6 +17,8 @@ from dashboard.models import ThreatHistory
 from .models import GmailConnection
 from .services import analyze_text
 
+
+logger = logging.getLogger(__name__)
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 GMAIL_API = "https://gmail.googleapis.com/gmail/v1/users/me"
@@ -460,8 +464,21 @@ def run_gmail_monitoring():
             result = scan_connection(connection)
             summary["emails_scanned"] += result["scanned"]
             summary["threats_found"] += result["threats"]
-        except Exception:
+        except Exception as exc:
             summary["errors"] += 1
+            frames = traceback.extract_tb(exc.__traceback__)[-4:]
+            locations = " -> ".join(
+                f"{frame.filename.rsplit('/', 1)[-1]}:{frame.lineno}:{frame.name}"
+                for frame in frames
+            )
+            logger.error(
+                "Gmail monitor failed safely (connection_id=%s, exception_type=%s, "
+                "gmail_http_status=%s, traceback_locations=%s)",
+                connection.pk,
+                type(exc).__name__,
+                getattr(exc, "status_code", None),
+                locations or "unavailable",
+            )
             connection.last_checked_at = timezone.now()
             connection.last_error = "The latest Gmail check failed. It will be retried automatically."
             connection.save(update_fields=["last_checked_at", "last_error"])
