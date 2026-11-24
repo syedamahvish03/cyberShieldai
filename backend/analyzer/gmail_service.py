@@ -169,7 +169,7 @@ class _HTMLTextExtractor:
                 # Include actual link destinations in temporary analysis text.
                 # Visible anchor text alone can hide a different destination.
                 if tag.lower() in ("a", "area"):
-                    href = dict(attrs).get("href", "").strip()
+                    href = (dict(attrs).get("href") or "").strip()
                     if href:
                         self.parts.append(href)
 
