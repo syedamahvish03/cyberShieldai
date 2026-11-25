@@ -1,18 +1,19 @@
 /**
  * CyberShield AI - free Gmail monitor scheduler (Google Apps Script)
  *
- * This script calls the existing CyberShield AI monitor endpoint.
- * It does NOT read Gmail, change OAuth, or modify the Django app/database.
+ * Calls the existing CyberShield AI monitor endpoint. It does NOT read Gmail,
+ * change OAuth, or modify the Django app/database.
  *
  * Setup:
  * 1. Create a standalone project at https://script.google.com/
  * 2. Paste this file into Code.gs and save.
- * 3. Project Settings -> Script properties -> Add:
- *      GMAIL_MONITOR_SECRET = (the existing GitHub secret value)
- * 4. Run installCyberShieldTrigger once and approve the external-request permission.
+ * 3. Project Settings -> Script properties -> add GMAIL_MONITOR_SECRET.
+ *    Use the SAME new secret value configured in Render's GMAIL_MONITOR_SECRET.
+ * 4. Run installCyberShieldTrigger once and approve external-request permission.
  * 5. Run testCyberShieldMonitor once and inspect Executions.
  *
- * Do not put the secret in this source file or share it in chat.
+ * The trigger runs hourly to stay comfortably within the free consumer
+ * Apps Script daily trigger-runtime quota. Never put the secret in this file.
  */
 
 const CYBERSHIELD_MONITOR_URL =
@@ -28,7 +29,7 @@ function installCyberShieldTrigger() {
 
   ScriptApp.newTrigger('runCyberShieldMonitor')
     .timeBased()
-    .everyMinutes(15)
+    .everyHours(1)
     .create();
 }
 
