@@ -32,6 +32,15 @@ User = get_user_model()
 # Maximum JSON request size: 100 KB.
 MAX_API_BODY_BYTES = 100_000
 
+# Public legal pages; these routes intentionally do not require authentication.
+def privacy_policy(request):
+    return render(request, "legal/privacy_policy.html")
+
+
+def terms_of_service(request):
+    return render(request, "legal/terms_of_service.html")
+
+
 
 # ============================================================
 # EMAIL OWNERSHIP VERIFICATION

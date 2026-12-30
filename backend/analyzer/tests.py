@@ -1136,3 +1136,17 @@ class PreviewDemoUserCommandTests(TestCase):
         user.refresh_from_db()
         self.assertTrue(user.check_password("Original-password-123!"))
         self.assertFalse(user.check_password(env["PREVIEW_DEMO_USER_PASSWORD"]))
+
+
+class PublicLegalPageTests(TestCase):
+    def test_privacy_policy_is_public(self):
+        response = self.client.get(reverse("privacy_policy"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "legal/privacy_policy.html")
+        self.assertContains(response, "Gmail monitoring")
+
+    def test_terms_of_service_is_public(self):
+        response = self.client.get(reverse("terms_of_service"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "legal/terms_of_service.html")
+        self.assertContains(response, "not guaranteed")

@@ -4,6 +4,8 @@ from . import views, gmail_views
 
 urlpatterns = [
     path("register/", views.register, name="register"),
+    path("privacy-policy/", views.privacy_policy, name="privacy_policy"),
+    path("terms/", views.terms_of_service, name="terms_of_service"),
     path("email/google/connect/", gmail_views.gmail_oauth_start, name="gmail_oauth_start"),
     path("email/google/callback/", gmail_views.gmail_oauth_callback, name="gmail_oauth_callback"),
     path("email/google/disconnect/", gmail_views.gmail_disconnect, name="gmail_disconnect"),
