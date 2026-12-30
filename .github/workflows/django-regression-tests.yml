@@ -3,6 +3,7 @@ name: Django regression tests
 on:
   push:
     branches:
+      - main
       - feature/email-login-phase-1
   pull_request:
     branches:
