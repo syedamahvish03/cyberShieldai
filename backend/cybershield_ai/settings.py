@@ -181,16 +181,12 @@ LOGOUT_REDIRECT_URL = "/accounts/login/"
 # Outbound account-verification email delivery through Gmail API (HTTPS).
 # Credentials and the refresh token are deployment environment variables only.
 EMAIL_BACKEND = "analyzer.email_backend.GmailAPIEmailBackend"
+# OAuth credentials used only for user Gmail monitoring connections.
+# Outbound application email uses the dedicated notification account below.
 GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "")
 GOOGLE_OAUTH_CLIENT_SECRET = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", "")
-GOOGLE_OAUTH_REFRESH_TOKEN = os.getenv("GOOGLE_OAUTH_REFRESH_TOKEN", "")
-GOOGLE_OAUTH_SENDER_EMAIL = os.getenv("GOOGLE_OAUTH_SENDER_EMAIL", "")
 GMAIL_TOKEN_ENCRYPTION_KEY = os.getenv("GMAIL_TOKEN_ENCRYPTION_KEY", "")
 GMAIL_MONITOR_SECRET = os.getenv("GMAIL_MONITOR_SECRET", "")
-DEFAULT_FROM_EMAIL = os.getenv(
-    "DEFAULT_FROM_EMAIL",
-    GOOGLE_OAUTH_SENDER_EMAIL or "no-reply@cybershieldai.com",
-)
 
 
 # Dedicated CyberShield AI notification sender
@@ -207,4 +203,7 @@ NOTIFICATION_GOOGLE_OAUTH_SENDER_EMAIL = os.getenv(
     "NOTIFICATION_GOOGLE_OAUTH_SENDER_EMAIL", ""
 )
 NOTIFICATION_EMAIL_SENDER_NAME = "CyberShield AI Security"
+DEFAULT_FROM_EMAIL = os.getenv(
+    "NOTIFICATION_GOOGLE_OAUTH_SENDER_EMAIL", "cybershieldaialerts@gmail.com"
+)
 
