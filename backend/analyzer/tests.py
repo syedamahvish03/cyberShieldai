@@ -996,10 +996,11 @@ class EmailAuthenticationUpgradeTests(TestCase):
 class GmailAPIEmailBackendTests(TestCase):
 
     @override_settings(
-        GOOGLE_OAUTH_CLIENT_ID="test-client-id",
-        GOOGLE_OAUTH_CLIENT_SECRET="test-client-secret",
-        GOOGLE_OAUTH_REFRESH_TOKEN="test-refresh-token",
-        GOOGLE_OAUTH_SENDER_EMAIL="sender@example.com",
+        NOTIFICATION_GOOGLE_OAUTH_CLIENT_ID="test-client-id",
+        NOTIFICATION_GOOGLE_OAUTH_CLIENT_SECRET="test-client-secret",
+        NOTIFICATION_GOOGLE_OAUTH_REFRESH_TOKEN="test-refresh-token",
+        NOTIFICATION_GOOGLE_OAUTH_SENDER_EMAIL="cybershieldaialerts@gmail.com",
+        NOTIFICATION_EMAIL_SENDER_NAME="CyberShield AI Security",
     )
     def test_backend_refreshes_token_and_sends_message_through_gmail_api(self):
         import base64
@@ -1058,7 +1059,7 @@ class GmailAPIEmailBackendTests(TestCase):
             sent_payload["raw"].encode("ascii")
         )
         parsed_message = message_from_bytes(decoded_message)
-        self.assertEqual(parsed_message["From"], "sender@example.com")
+        self.assertEqual(parsed_message["From"], "CyberShield AI Security <cybershieldaialerts@gmail.com>")
         self.assertEqual(parsed_message["To"], "recipient@example.com")
         self.assertEqual(
             parsed_message["Subject"],
@@ -1066,10 +1067,10 @@ class GmailAPIEmailBackendTests(TestCase):
         )
 
     @override_settings(
-        GOOGLE_OAUTH_CLIENT_ID="",
-        GOOGLE_OAUTH_CLIENT_SECRET="",
-        GOOGLE_OAUTH_REFRESH_TOKEN="",
-        GOOGLE_OAUTH_SENDER_EMAIL="",
+        NOTIFICATION_GOOGLE_OAUTH_CLIENT_ID="",
+        NOTIFICATION_GOOGLE_OAUTH_CLIENT_SECRET="",
+        NOTIFICATION_GOOGLE_OAUTH_REFRESH_TOKEN="",
+        NOTIFICATION_GOOGLE_OAUTH_SENDER_EMAIL="",
     )
     def test_backend_fails_clearly_when_credentials_are_missing(self):
         from django.core.mail import EmailMessage
