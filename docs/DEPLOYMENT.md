@@ -29,21 +29,23 @@ The deployed service also needs the trained model artifacts at `ml_model/email_m
 | `DATABASE_URL` | Optional PostgreSQL connection URL; SQLite is used when absent |
 | `GOOGLE_OAUTH_CLIENT_ID` | Google OAuth client ID |
 | `GOOGLE_OAUTH_CLIENT_SECRET` | Google OAuth client secret |
-| `GOOGLE_OAUTH_REFRESH_TOKEN` | Refresh token for the dedicated Gmail API sender account |
-| `GOOGLE_OAUTH_SENDER_EMAIL` | Sender address associated with the sender OAuth credentials |
+| `NOTIFICATION_GOOGLE_OAUTH_CLIENT_ID` | OAuth client ID for the dedicated CyberShield AI notification sender |
+| `NOTIFICATION_GOOGLE_OAUTH_CLIENT_SECRET` | OAuth client secret for the dedicated notification sender |
+| `NOTIFICATION_GOOGLE_OAUTH_REFRESH_TOKEN` | Refresh token for the dedicated notification sender |
+| `NOTIFICATION_GOOGLE_OAUTH_SENDER_EMAIL` | Dedicated outbound sender address (CyberShield AI alerts account) |
 | `GMAIL_TOKEN_ENCRYPTION_KEY` | Fernet key used to encrypt connected users' Gmail refresh tokens |
 | `GMAIL_MONITOR_SECRET` | Shared secret required by the internal scheduled monitor endpoint |
 
-The sample `.env.example` lists these variables. Do not put real values in documentation, screenshots, GitHub Actions logs, or chat messages.
+The sample `.env.example` lists these variables. The legacy `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` are retained only for user Gmail inbox monitoring; legacy sender-specific variables are not used for outbound email. Do not put real values in documentation, screenshots, GitHub Actions logs, or chat messages.
 
 ## Gmail sender versus monitored inbox
 
 These are separate integrations:
 
-1. **Notification sender:** `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_OAUTH_REFRESH_TOKEN`, and `GOOGLE_OAUTH_SENDER_EMAIL` authorize the Gmail API backend to send verification and warning messages.
+1. **Notification sender:** `NOTIFICATION_GOOGLE_OAUTH_CLIENT_ID`, `NOTIFICATION_GOOGLE_OAUTH_CLIENT_SECRET`, `NOTIFICATION_GOOGLE_OAUTH_REFRESH_TOKEN`, and `NOTIFICATION_GOOGLE_OAUTH_SENDER_EMAIL` authorize the Gmail API backend to send verification and warning messages. The configured sender is `cybershieldaialerts@gmail.com`, displayed as **CyberShield AI Security**.
 2. **Monitored inbox:** a signed-in CyberShield user connects their own Gmail account through the application's OAuth flow. The resulting refresh token is encrypted and stored per user.
 
-Changing the notification sender requires authorizing the new sender account and updating the sender OAuth configuration together. Changing the sender email string alone is insufficient.
+Changing the notification sender requires authorizing the dedicated sender account and updating all four `NOTIFICATION_GOOGLE_OAUTH_*` settings together. Changing the sender email string alone is insufficient.
 
 ## GitHub Actions scheduler
 
