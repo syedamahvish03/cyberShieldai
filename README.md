@@ -1,154 +1,100 @@
 # CyberShield AI
 
-**An AI-assisted phishing detection and Gmail security-monitoring project built with Django, scikit-learn, and the Gmail API.**
+**AI-assisted phishing detection and Gmail security monitoring.**
 
 [![Python](https://img.shields.io/badge/Python-3.12%2B-blue)](https://www.python.org/)
 [![Django](https://img.shields.io/badge/Django-6.x-green)](https://www.djangoproject.com/)
 [![Machine Learning](https://img.shields.io/badge/ML-TF--IDF%20%2B%20Logistic%20Regression-orange)](https://scikit-learn.org/)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 
-CyberShield AI is a learning and portfolio project that combines text-based phishing classification, suspicious-link indicators, user accounts, and optional Gmail inbox monitoring. It is designed to help users review potentially malicious messages; it is **not** a replacement for a mail provider's security controls or a guarantee that every phishing message will be detected.
+CyberShield AI is a Django application that analyzes email and SMS text for phishing indicators and can monitor a user's connected Gmail inbox. It combines machine-learning predictions with heuristic URL and social-engineering checks to help users review potentially suspicious messages.
 
-## Contents
+> **Important:** Detection results are indicators, not proof that a message is safe or malicious. CyberShield AI does not replace Gmail's security features or other security controls.
 
-- [Highlights](#highlights)
-- [How it works](#how-it-works)
-- [Architecture](#architecture)
-- [Machine-learning approach](#machine-learning-approach)
-- [Gmail monitoring and privacy](#gmail-monitoring-and-privacy)
-- [Technology stack](#technology-stack)
-- [Repository layout](#repository-layout)
-- [Setup and configuration](#setup-and-configuration)
-- [Automated checks](#automated-checks)
-- [Evaluation results and interpretation](#evaluation-results-and-interpretation)
-- [Deployment notes](#deployment-notes)
-- [Security considerations](#security-considerations)
-- [Limitations and roadmap](#limitations-and-roadmap)
-- [License](#license)
+## Features
 
-## Highlights
-
-- **Email and SMS text classification:** separate trained scikit-learn model/vectorizer pairs are used for email and SMS/chat text.
-- **NLP feature extraction:** TF-IDF converts message text into numerical features for classification.
-- **Prediction details:** the application returns a predicted class and model probability scores.
-- **Suspicious URL indicators:** checks for characteristics such as IP-address hosts, known URL shorteners, punycode, embedded credentials, deep subdomains, and plain HTTP. These are review indicators, not proof of maliciousness.
-- **Social-engineering indicators:** message text is checked for patterns associated with urgency, fear, fake authority, and reward scams.
-- **Web application:** Django provides account registration/login, message-analysis views, and a dashboard.
-- **Optional Gmail integration:** a user can authorize a Gmail mailbox using Google OAuth. The monitor checks newly added messages after the saved Gmail history checkpoint.
-- **Email alerts:** detected Gmail threats can trigger a notification to the CyberShield account owner through the configured Gmail API sender.
-- **Scheduled monitoring:** GitHub Actions can call the protected Django monitoring endpoint on a 15-minute schedule.
+- **Email and SMS analysis:** separate TF-IDF and Logistic Regression classifiers.
+- **URL inspection:** flags characteristics such as IP-address hosts, URL shorteners, encoded domains, embedded credentials, deep subdomains, and unencrypted HTTP.
+- **Social-engineering indicators:** identifies selected urgency, fear, impersonation, and reward-scam patterns.
+- **User dashboard:** account access, analysis results, and threat history.
+- **Gmail integration:** users can connect a mailbox through Google OAuth with read-only access.
+- **Automated monitoring:** GitHub Actions invokes the monitoring endpoint approximately every 15 minutes.
+- **Email notifications:** the application attempts to notify the CyberShield account owner when a monitored message is classified as phishing.
 
 ## How it works
 
-### Manual message analysis
+### Message analysis
 
-1. A signed-in user submits email or SMS text.
-2. The backend validates the input and selects the corresponding model and TF-IDF vectorizer.
-3. The model predicts whether the text resembles phishing/spam or safe content.
-4. The application also evaluates URL characteristics and selected social-engineering patterns.
-5. The dashboard displays the result and supporting indicators.
+1. A user submits email or SMS text.
+2. Django validates the input and selects the relevant trained model and vectorizer.
+3. The classifier returns a prediction and probability scores.
+4. URL and social-engineering checks provide additional indicators.
+5. The dashboard displays the result.
 
-### Gmail inbox monitoring
+### Gmail monitoring
 
-1. The user signs in to CyberShield AI and starts Gmail connection.
-2. Google OAuth grants the application the configured Gmail read-only scope.
-3. The application encrypts the refresh token before saving it in the database.
-4. A scheduled GitHub Actions workflow sends an authenticated POST request to the Django monitor endpoint.
-5. The backend retrieves Gmail history after the saved checkpoint, analyzes newly added messages, and records the result.
-6. If a message is classified as phishing, the application attempts to email an alert to the CyberShield account owner.
+1. A signed-in user authorizes access to a Gmail account through Google OAuth.
+2. The application encrypts the user's refresh token before storing it.
+3. A scheduled GitHub Actions workflow calls the authenticated monitoring endpoint.
+4. The backend checks Gmail history after the saved checkpoint and analyzes eligible new inbox messages.
+5. Results are saved to the dashboard. If a message is classified as phishing, an email alert is attempted.
 
-## Architecture
+**Monitoring scope and data handling**
 
-```mermaid
-flowchart TD
-    U[User] --> W[Django Web App]
-    W --> I[Email or SMS Text]
-    I --> P[Validation and Text Processing]
-    P --> V[TF-IDF Vectorizer]
-    V --> M[Email or SMS Classifier]
-    I --> L[URL and Social Engineering Checks]
-    M --> R[Prediction and Probability]
-    L --> R
-    R --> D[Dashboard and History]
-
-    G[Google OAuth] --> C[Encrypted Gmail Connection]
-    S[GitHub Actions Schedule] --> E[Authenticated Monitor Endpoint]
-    E --> C
-    C --> H[Gmail History API]
-    H --> A[Analyze New Messages]
-    A --> D
-    A --> N[Optional Email Alert]
-```
-
-## Machine-learning approach
-
-The repository contains training scripts for two supervised text-classification pipelines:
-
-- **Email:** TF-IDF features with Logistic Regression.
-- **SMS/chat:** text cleaning, TF-IDF features (up to 5,000 features), and Logistic Regression.
-
-The scripts expect locally available datasets. Dataset files and trained `.pkl` artifacts are excluded from Git by `.gitignore`; therefore a fresh clone does not currently contain everything needed to reproduce model training or run inference locally. See [model artifact and dataset notes](docs/MODELS_AND_DATASETS.md).
-
-## Gmail monitoring and privacy
-
-- Gmail access uses the read-only scope `https://www.googleapis.com/auth/gmail.readonly`.
-- Refresh tokens are encrypted with Fernet before being stored in the application database.
-- The monitor uses Gmail history checkpoints so it focuses on newly added messages rather than repeatedly scanning the whole mailbox.
-- Message text is used temporarily for analysis. The monitoring code stores limited metadata and detection details, not the full email body or attachments.
+- Monitoring starts from the connection/checkpoint; it does not scan the user's older inbox.
+- Only messages carrying Gmail's `INBOX` label are analyzed. Spam and other non-inbox messages are skipped.
 - Attachments are not analyzed.
-- Gmail-monitor history is configured for automatic deletion after 30 days.
-- The monitoring endpoint requires an `Authorization: Bearer <secret>` header and accepts POST requests only.
-- Outbound account-verification and threat-alert email delivery uses a separately configured Gmail API sender account. The sender mailbox and monitored mailbox are separate settings.
+- Message text is used for analysis but is not stored as the full email body. The application stores limited message metadata and detection results.
+- Gmail monitoring history is automatically retained for up to 30 days.
+- The monitored Gmail account and the application's outbound notification sender are separate accounts.
+- The scheduled workflow is best-effort; GitHub may delay scheduled runs.
 
-See [Security notes](docs/SECURITY.md) and [deployment configuration](docs/DEPLOYMENT.md) before setting up a real account.
-
-## Technology stack
+## Technology
 
 | Area | Technology |
 |---|---|
 | Backend | Python, Django |
-| Machine learning | scikit-learn, Logistic Regression, TF-IDF |
+| Machine learning | scikit-learn, TF-IDF, Logistic Regression |
 | Data processing | Pandas, NumPy |
 | Model persistence | Joblib |
 | Gmail integration | Gmail API, Google OAuth 2.0 |
 | Token encryption | Cryptography (Fernet) |
-| Database | SQLite locally; PostgreSQL supported through `DATABASE_URL` |
+| Database | SQLite by default; PostgreSQL via `DATABASE_URL` |
 | Frontend | Django templates, HTML, CSS, JavaScript |
-| Production application server | Gunicorn |
-| Scheduled monitoring | GitHub Actions |
-| Hosting | Render (deployment configuration is maintained in the hosting dashboard) |
+| Application server | Gunicorn |
+| Automation | GitHub Actions |
+| Hosting | Render |
 
-## Repository layout
+## Repository structure
 
 ```text
 .
 ├── .github/
-│   ├── scripts/                 # Temporary ML artifacts for CI tests
-│   └── workflows/               # Regression tests and Gmail monitor schedule
-├── assets/                      # Model evaluation charts and metric reports
+│   ├── scripts/          # Temporary model artifacts for CI tests
+│   └── workflows/        # Django tests and scheduled Gmail monitoring
+├── assets/               # Model evaluation reports and charts
+├── automation/           # Google Apps Script Gmail monitor
 ├── backend/
-│   ├── analyzer/                # Authentication, analysis, Gmail integration
-│   ├── dashboard/               # Threat-history models and dashboard data
-│   └── cybershield_ai/           # Django project settings and URL routing
-├── chrome_extension/            # Experimental browser-extension client
-├── docs/                        # Project, security, deployment, and model notes
-├── ml_model/                    # Model training scripts
-├── .env.example                 # Environment-variable template (no real secrets)
+│   ├── analyzer/         # Analysis, authentication, and Gmail integration
+│   ├── dashboard/        # Dashboard and threat-history data
+│   └── cybershield_ai/   # Django project configuration
+├── chrome_extension/     # Experimental browser-extension client
+├── docs/                 # Deployment, security, and model documentation
+├── ml_model/             # Model training scripts and local model artifacts
+├── .env.example
 ├── requirements.txt
 └── README.md
 ```
 
-## Setup and configuration
+## Local setup
 
-### Prerequisites
+### Requirements
 
-- Python 3.12 or a compatible version supported by the pinned dependencies.
-- Git.
-- The model artifacts and datasets described in [Models and datasets](docs/MODELS_AND_DATASETS.md) if you want to run inference or retrain locally.
+- Python 3.12
+- Git
+- The trained model artifacts listed below
 
-### Create a local environment
-
-From the repository root:
+### Install dependencies
 
 ```bash
 git clone https://github.com/syedamahvish03/cyberShieldai.git
@@ -157,7 +103,7 @@ cd cyberShieldai
 python -m venv .venv
 
 # Windows PowerShell
-.venv\Scripts\Activate.ps1
+.venv\\Scripts\\Activate.ps1
 
 # macOS / Linux
 source .venv/bin/activate
@@ -166,9 +112,22 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-Copy `.env.example` to `.env` and set a unique Django `SECRET_KEY`. For local development, set `DEBUG=True` and `ALLOWED_HOSTS=127.0.0.1,localhost`.
+Create a local `.env` file from `.env.example` and configure the required development settings. Never use production credentials in a local or public environment.
 
-Then:
+### Model artifacts
+
+The application expects four trained files in `ml_model/`:
+
+- `email_model.pkl`
+- `email_vectorizer.pkl`
+- `sms_model.pkl`
+- `sms_vectorizer.pkl`
+
+These files and the source datasets are excluded from the repository. A fresh clone cannot run the full prediction application until the required artifacts are supplied or generated using permitted datasets. See [Models and datasets](docs/MODELS_AND_DATASETS.md).
+
+### Start the Django application
+
+After configuring the environment and placing the required model artifacts:
 
 ```bash
 cd backend
@@ -176,93 +135,43 @@ python manage.py migrate
 python manage.py runserver
 ```
 
-Open `http://127.0.0.1:8000/`.
+Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/).
 
-> **Important:** The current public repository intentionally excludes trained model files and source datasets. The application imports model artifacts during startup, so a clean clone requires those files to be supplied/generated before the full application can run. Follow [Models and datasets](docs/MODELS_AND_DATASETS.md); do not assume `pip install` alone is sufficient.
+## Automated workflows
 
-## Automated checks
+The repository includes two GitHub Actions workflows:
 
-Two GitHub Actions workflows are included:
+- **Django regression tests** — installs dependencies, creates temporary model artifacts for the test environment, and runs Django tests.
+- **Scheduled Gmail monitoring** — calls the protected monitoring endpoint at minutes 7, 22, 37, and 52 of each hour. It can also be triggered manually from the Actions tab.
 
-- **Django regression tests:** runs Django tests with temporary test model artifacts generated by `.github/scripts/create_ci_test_models.py`. The temporary artifacts are for CI tests, not production model evaluation.
-- **Gmail monitor:** runs on the schedule `7,22,37,52 * * * *` (approximately every 15 minutes) and can also be started manually. GitHub may delay scheduled runs.
+The Gmail workflow requires the repository secrets `GMAIL_MONITOR_URL` and `GMAIL_MONITOR_SECRET`. A manual run performs an actual monitoring check; it is not a notification-only test.
 
-A successful Gmail monitor run returns a JSON summary such as:
+## Deployment and configuration
 
-```json
-{
-  "status": "completed",
-  "accounts_checked": 1,
-  "emails_scanned": 6,
-  "threats_found": 2,
-  "errors": 0,
-  "expired_gmail_history_deleted": 0
-}
-```
+The production application is configured for Render. The repository's startup script is `backend/start.sh`; it runs database migrations and starts Gunicorn.
 
-This is an example of one observed run, not a benchmark or a guarantee of future results. “Threats found” means the model flagged messages for review; it does not independently prove that those messages are malicious.
+Gmail monitoring and outbound notifications require separate Google OAuth configurations. The monitoring endpoint also requires a shared Bearer secret configured in the hosting environment and GitHub Actions.
 
-## Evaluation results and interpretation
+Keep all credentials and private values outside source control. For the full environment-variable list and deployment steps, see [Deployment guide](docs/DEPLOYMENT.md).
 
-The checked-in evaluation reports currently show the following results:
+## Security and limitations
 
-| Model | Accuracy | Precision | Recall | F1 |
-|---|---:|---:|---:|---:|
-| Email | 98.45% | 97.95% | 99.10% | 98.52% |
-| SMS/chat | 97.03% | 99.04% | 89.60% | 94.08% |
+- Gmail access is read-only; OAuth refresh tokens are encrypted before database storage.
+- The monitoring endpoint is protected by a Bearer secret. Treat that secret as a credential.
+- Never commit OAuth secrets, refresh tokens, encryption keys, Django secret keys, database credentials, or `.env` files.
+- The classifiers may miss new, obfuscated, or context-dependent attacks. Probability scores are not guarantees.
+- URL checks are heuristic and do not use a live threat-intelligence feed.
+- Gmail monitoring skips Spam, non-inbox messages, and attachments.
+- Monitoring depends on Google OAuth access, Gmail API availability, the hosting service, and GitHub Actions scheduling.
+- Trained model artifacts and datasets are not included, so the deployed models cannot be reproduced from a clean clone alone.
+- The Chrome extension is experimental and is not presented as a published browser-store extension.
 
-Confusion matrices and ROC plots are available in [assets](assets/). These are historical evaluation outputs from the included reports, not a guarantee of real-world performance.
-
-**Evaluation caveat:** the email training script currently fits its TF-IDF vectorizer before splitting the dataset into training and test sets. This can leak vocabulary information from the test split into training and make reported metrics optimistic. Re-run evaluation with a scikit-learn Pipeline fitted only on the training split before presenting these figures as a rigorous independent benchmark. The datasets and model artifacts are not included in this repository, so the reports are not independently reproducible from a fresh clone.
-
-## Deployment notes
-
-The application has been deployed to Render, and the Gmail monitor endpoint has been exercised successfully through GitHub Actions. Deployment depends on secrets and environment variables configured outside the repository. See [Deployment guide](docs/DEPLOYMENT.md).
-
-The public demo may be unavailable or slow at times because of hosting-plan sleep/cold-start behavior, OAuth consent configuration, expired/revoked Google refresh tokens, or scheduler delays. Do not promise uninterrupted 24/7 availability.
-
-## Security considerations
-
-- Never commit `.env`, OAuth client secrets, refresh tokens, encryption keys, Django secret keys, database credentials, or monitor secrets.
-- Use HTTPS and `DEBUG=False` in production.
-- Restrict `ALLOWED_HOSTS` and configure trusted CSRF origins for the deployed domain.
-- Use a dedicated Gmail sender mailbox for application notifications rather than a personal mailbox.
-- Keep the Gmail monitor secret private; it grants access to trigger inbox processing.
-- Do not use real or sensitive email content in screenshots, sample data, or public demonstrations.
-
-See [Security notes](docs/SECURITY.md).
-
-## Limitations and roadmap
-
-Current limitations:
-
-- The classifiers are traditional TF-IDF + Logistic Regression models and may miss novel or obfuscated attacks.
-- A model probability is not a calibrated guarantee that a message is malicious.
-- URL checks are heuristic indicators and do not query a live threat-intelligence feed.
-- Gmail monitoring analyzes message text only; attachments are excluded.
-- Monitoring depends on Gmail API availability, OAuth token validity, the hosting service, and the scheduler.
-- GitHub Actions scheduled workflows are best-effort and can be delayed.
-- The Chrome extension is experimental; its current manifest allows localhost backend access and it is not a published browser-store extension.
-- Public model artifacts and datasets are not included, limiting clean-clone reproducibility.
-
-Potential next improvements:
-
-- Correct the email training data-leakage issue and add reproducible evaluation.
-- Provide a documented, license-cleared model-artifact download or training workflow.
-- Add integration tests for Gmail OAuth, history pagination, alert delivery, and scheduler failures.
-- Move secrets to a managed secret store and document token rotation/recovery.
-- Add a deployment health check and compact monitor responses.
-- Expand URL analysis with a maintained threat-intelligence source.
-- Package and test the browser extension against a deployed HTTPS API.
+See [Security notes](docs/SECURITY.md) for additional details.
 
 ## License
 
-This project is distributed under the Apache License 2.0. See [LICENSE](LICENSE).
-
-## Maintainer
-
-**Syeda Mahvish** · [GitHub](https://github.com/syedamahvish03)
+Distributed under the [Apache License 2.0](LICENSE).
 
 ---
 
-If you are reviewing this project for hiring or academic evaluation, the most useful starting points are the architecture above, the Gmail monitoring implementation in `backend/analyzer/gmail_service.py`, the authenticated endpoint in `backend/analyzer/gmail_views.py`, and the scheduled workflow in `.github/workflows/gmail-monitor.yml`.
+Maintained by [Syeda Mahvish](https://github.com/syedamahvish03).
