@@ -26,32 +26,14 @@ class GmailAPIEmailBackend(BaseEmailBackend):
 
     def __init__(self, fail_silently=False, **kwargs):
         super().__init__(fail_silently=fail_silently)
-        notification_values = (
-            getattr(settings, "NOTIFICATION_GOOGLE_OAUTH_CLIENT_ID", ""),
-            getattr(settings, "NOTIFICATION_GOOGLE_OAUTH_CLIENT_SECRET", ""),
-            getattr(settings, "NOTIFICATION_GOOGLE_OAUTH_REFRESH_TOKEN", ""),
-            getattr(settings, "NOTIFICATION_GOOGLE_OAUTH_SENDER_EMAIL", ""),
+        self.client_id = getattr(settings, "NOTIFICATION_GOOGLE_OAUTH_CLIENT_ID", "")
+        self.client_secret = getattr(settings, "NOTIFICATION_GOOGLE_OAUTH_CLIENT_SECRET", "")
+        self.refresh_token = getattr(settings, "NOTIFICATION_GOOGLE_OAUTH_REFRESH_TOKEN", "")
+        self.sender_email = getattr(settings, "NOTIFICATION_GOOGLE_OAUTH_SENDER_EMAIL", "")
+        self.sender_name = getattr(
+            settings, "NOTIFICATION_EMAIL_SENDER_NAME", "CyberShield AI Security"
         )
-        self.using_notification_sender = any(notification_values)
-
-        if self.using_notification_sender:
-            (
-                self.client_id,
-                self.client_secret,
-                self.refresh_token,
-                self.sender_email,
-            ) = notification_values
-            self.sender_name = getattr(
-                settings, "NOTIFICATION_EMAIL_SENDER_NAME", "CyberShield AI Security"
-            )
-            self.config_prefix = "NOTIFICATION_GOOGLE_OAUTH"
-        else:
-            self.client_id = getattr(settings, "GOOGLE_OAUTH_CLIENT_ID", "")
-            self.client_secret = getattr(settings, "GOOGLE_OAUTH_CLIENT_SECRET", "")
-            self.refresh_token = getattr(settings, "GOOGLE_OAUTH_REFRESH_TOKEN", "")
-            self.sender_email = getattr(settings, "GOOGLE_OAUTH_SENDER_EMAIL", "")
-            self.sender_name = ""
-            self.config_prefix = "GOOGLE_OAUTH"
+        self.config_prefix = "NOTIFICATION_GOOGLE_OAUTH"
 
         self._access_token = None
         self._access_token_expires_at = 0
@@ -141,13 +123,10 @@ class GmailAPIEmailBackend(BaseEmailBackend):
             try:
                 if not self.sender_email:
                     self._configuration_error()
-                # The authenticated sender address is authoritative.
-                if self.using_notification_sender:
-                    email_message.from_email = formataddr(
-                        (self.sender_name, self.sender_email)
-                    )
-                else:
-                    email_message.from_email = self.sender_email
+                # Always send application email from the dedicated CyberShield AI account.
+                email_message.from_email = formataddr(
+                    (self.sender_name, self.sender_email)
+                )
                 mime_message = email_message.message()
                 raw_message = base64.urlsafe_b64encode(
                     mime_message.as_bytes()
