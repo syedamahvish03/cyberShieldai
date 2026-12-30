@@ -2321,6 +2321,59 @@ input,select,textarea {
 .analysis-placeholder h3{color:#e8f0f8;font-size:15px;font-weight:650}
 .analysis-placeholder>p:last-child{max-width:390px;margin-top:9px;color:#879bad;font-size:11px;line-height:1.8}
 
+        .gmail-monitor-cta{
+            display:inline-flex;
+            align-self:flex-start;
+            align-items:center;
+            justify-content:center;
+            gap:10px;
+            position:relative;
+            z-index:2;
+            margin:0 0 4px;
+            padding:10px 14px;
+            border:1px solid rgba(155,220,255,.24);
+            border-radius:9px;
+            background:linear-gradient(135deg,rgba(155,220,255,.13),rgba(155,220,255,.06));
+            color:#c7e8fb;
+            font-size:11px;
+            font-weight:700;
+            line-height:1.4;
+            text-decoration:none;
+            transition:background .2s ease,border-color .2s ease,transform .2s ease;
+        }
+        .gmail-monitor-cta:hover{
+            border-color:rgba(155,220,255,.5);
+            background:rgba(155,220,255,.16);
+            color:#f0f9ff;
+            transform:translateY(-1px);
+        }
+        .gmail-monitor-cta:focus-visible,
+        .app-footer a:focus-visible{
+            outline:2px solid #9bdcff;
+            outline-offset:3px;
+        }
+        .app-footer{
+            display:flex;
+            align-items:center;
+            justify-content:space-between;
+            gap:12px 20px;
+            flex-wrap:wrap;
+            margin:34px 0 2px;
+            padding:17px 2px 5px;
+            border-top:1px solid rgba(164,190,220,.12);
+            color:#718499;
+            font-size:11px;
+            line-height:1.7;
+        }
+        .app-footer-links{display:flex;gap:18px;flex-wrap:wrap}
+        .app-footer a{color:#9bdcff;text-decoration:none}
+        .app-footer a:hover{color:#e2f4ff;text-decoration:underline}
+        @media(max-width:600px){
+            .app-footer{align-items:flex-start;flex-direction:column}
+        }
+
+</style>
+
 </style>
 </head>
 
@@ -2768,12 +2821,16 @@ input,select,textarea {
                 <div><strong>{{ monitor_today_scanned|default:"0" }}</strong><span>Today</span></div>
             </div>
             <p class="feed-text gmail-last-check">Last check: {{ last_email_scan|default:"Waiting for first check" }}</p>
-            <a href="#email-monitor" class="dashboard-inline-link" onclick="showPage('email-monitor'); return false;">Open Gmail monitor →</a>
         {% else %}
             <p class="feed-text">Connect a Gmail account to review new incoming messages for phishing. You control the connection and can disconnect it at any time.</p>
-            <a href="#email-monitor" class="dashboard-inline-link" onclick="showPage('email-monitor'); return false;">Set up Gmail monitoring →</a>
         {% endif %}
     </div>
+
+    {% if email_connected %}
+        <a href="#email-monitor" class="gmail-monitor-cta" onclick="showPage('email-monitor'); return false;">Open Gmail monitor <span aria-hidden="true">→</span></a>
+    {% else %}
+        <a href="#email-monitor" class="gmail-monitor-cta" onclick="showPage('email-monitor'); return false;">Set up Gmail monitoring <span aria-hidden="true">→</span></a>
+    {% endif %}
 
     <!-- Browser Extension -->
     <div class="feed-item status-card">
@@ -3790,6 +3847,14 @@ input,select,textarea {
                     </div>
                 </section> -->
             </div>
+
+            <footer class="app-footer">
+                <span>© CyberShield AI</span>
+                <span class="app-footer-links">
+                    <a href="{% url 'privacy_policy' %}">Privacy Policy</a>
+                    <a href="{% url 'terms_of_service' %}">Terms of Service</a>
+                </span>
+            </footer>
         </div>
     </div>
 
@@ -4439,6 +4504,6 @@ function toggleEmail(button){
 }
 </script>
 
-<footer style="margin:28px 0 18px;padding:16px 22px;border-top:1px solid rgba(164,190,220,.12);text-align:center;color:#718499;font-size:11px;line-height:1.8">CyberShield AI &nbsp;·&nbsp; <a href="{% url 'privacy_policy' %}" style="color:#9bdcff;text-decoration:none">Privacy Policy</a> &nbsp;·&nbsp; <a href="{% url 'terms_of_service' %}" style="color:#9bdcff;text-decoration:none">Terms of Service</a></footer>
+
 </body>
 </html>
