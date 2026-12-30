@@ -5,7 +5,8 @@ from urllib.parse import urlsplit
 
 from django.contrib.auth import get_user_model
 from django.core import mail
-from django.db import IntegrityError, transaction
+from django.core.cache import cache
+from django.db import DatabaseError, IntegrityError, transaction
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
@@ -1150,3 +1151,77 @@ class PublicLegalPageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "legal/terms_of_service.html")
         self.assertContains(response, "not instant or guaranteed")
+
+
+
+class ScanApiReliabilityTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(
+            username="api_reliability_user",
+            password="Test-password-123!",
+        )
+        self.email_url = reverse("scan_email_api")
+        self.extension_url = reverse("scan_extension_email_api")
+        self.valid_content = (
+            "Your account requires immediate verification. "
+            "Please review this important security notification."
+        )
+        self.raw_token = "api-reliability-test-token"
+        ExtensionAPIToken.objects.create(
+            user=self.user,
+            token_hash=hashlib.sha256(
+                self.raw_token.encode("utf-8")
+            ).hexdigest(),
+        )
+
+    def post_json(self, url, token=None):
+        headers = {}
+        if token:
+            headers["HTTP_AUTHORIZATION"] = f"Bearer {token}"
+        return self.client.post(
+            url,
+            data=json.dumps({"content": self.valid_content}),
+            content_type="application/json",
+            **headers,
+        )
+
+    @override_settings(
+        SCAN_API_RATE_LIMIT=1,
+        SCAN_API_RATE_WINDOW_SECONDS=60,
+    )
+    def test_session_and_extension_scans_share_account_rate_limit(self):
+        self.client.force_login(self.user)
+
+        first = self.post_json(self.email_url)
+        second = self.post_json(self.extension_url, self.raw_token)
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 429)
+        self.assertEqual(second["Retry-After"], "60")
+        self.assertEqual(ThreatHistory.objects.filter(user=self.user).count(), 1)
+
+    @override_settings(
+        SCAN_API_RATE_LIMIT=1,
+        SCAN_API_RATE_WINDOW_SECONDS=60,
+    )
+    def test_extension_scans_are_rate_limited(self):
+        first = self.post_json(self.extension_url, self.raw_token)
+        second = self.post_json(self.extension_url, self.raw_token)
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 429)
+        self.assertEqual(ThreatHistory.objects.filter(user=self.user).count(), 1)
+
+    def test_database_save_failure_returns_service_unavailable(self):
+        from unittest.mock import patch
+
+        self.client.force_login(self.user)
+        with patch(
+            "analyzer.views.ThreatHistory.objects.create",
+            side_effect=DatabaseError("database unavailable"),
+        ):
+            response = self.post_json(self.email_url)
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(ThreatHistory.objects.count(), 0)

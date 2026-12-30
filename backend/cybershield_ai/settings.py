@@ -29,7 +29,25 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Security settings
 SECRET_KEY = os.getenv("SECRET_KEY")
 
-DEBUG = os.getenv("DEBUG", "True").lower() == "true"
+# Fail closed in production if DEBUG is accidentally omitted.
+# Local development can still explicitly set DEBUG=True in .env.
+DEBUG = os.getenv("DEBUG", "False").strip().lower() == "true"
+
+# Authenticated email/SMS scan throttling. Limits are per account.
+SCAN_API_RATE_LIMIT = int(os.getenv("SCAN_API_RATE_LIMIT", "60"))
+SCAN_API_RATE_WINDOW_SECONDS = int(
+    os.getenv("SCAN_API_RATE_WINDOW_SECONDS", "60")
+)
+
+# Process-local cache for the current single-instance deployment. Replace
+# with a shared cache before adding multiple instances or worker processes.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "cybershield-ai-scan-throttle",
+        "OPTIONS": {"MAX_ENTRIES": 10000},
+    }
+}
 
 ALLOWED_HOSTS = [
     host.strip()

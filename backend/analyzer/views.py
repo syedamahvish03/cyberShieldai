@@ -1,7 +1,9 @@
 import json
 import hashlib
+import logging
 import secrets
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import SetPasswordForm
@@ -9,7 +11,8 @@ from django.contrib.auth.decorators import login_required
 from django.core import signing
 from django.core.mail import send_mail
 from django.core.signing import BadSignature, SignatureExpired
-from django.db import IntegrityError, transaction
+from django.core.cache import cache
+from django.db import DatabaseError, IntegrityError, transaction
 from .forms import EmailRegistrationForm
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
@@ -27,6 +30,7 @@ from .gmail_service import dashboard_gmail_data
 
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
 # Maximum JSON request size: 100 KB.
@@ -730,7 +734,31 @@ def perform_scan(request, content_type, user):
     # REQUEST SIZE VALIDATION
     # --------------------------------------------------------
 
-    if len(request.body) > MAX_API_BODY_BYTES:
+    # Reject oversized requests from Content-Length before reading the body.
+    # For requests without a declared length, read at most one byte over the
+    # configured limit so an unbounded body is never copied into memory.
+    declared_length = request.META.get("CONTENT_LENGTH")
+    try:
+        declared_length = int(declared_length) if declared_length else 0
+    except (TypeError, ValueError):
+        declared_length = 0
+
+    if declared_length > MAX_API_BODY_BYTES:
+        return JsonResponse(
+            {"error": "Request body is too large."},
+            status=413,
+        )
+
+    try:
+        raw_body = request.read(MAX_API_BODY_BYTES + 1)
+    except Exception:
+        logger.exception("Unable to read scan API request body.")
+        return JsonResponse(
+            {"error": "Unable to read request body."},
+            status=400,
+        )
+
+    if len(raw_body) > MAX_API_BODY_BYTES:
         return JsonResponse(
             {"error": "Request body is too large."},
             status=413,
@@ -741,7 +769,7 @@ def perform_scan(request, content_type, user):
     # --------------------------------------------------------
 
     try:
-        data = json.loads(request.body.decode("utf-8"))
+        data = json.loads(raw_body.decode("utf-8"))
 
     except (json.JSONDecodeError, UnicodeDecodeError):
         return JsonResponse(
@@ -786,6 +814,7 @@ def perform_scan(request, content_type, user):
         )
 
     except Exception:
+        logger.exception("Scan analysis failed.")
         return JsonResponse(
             {
                 "error": (
@@ -799,15 +828,22 @@ def perform_scan(request, content_type, user):
     # SAVE RESULT FOR THE AUTHENTICATED USER
     # --------------------------------------------------------
 
-    record = ThreatHistory.objects.create(
-        user=user,
-        source_type=content_type,
-        content=content,
-        result=analysis["result"],
-        phishing_probability=analysis["phishing_probability"],
-        tactics=analysis["tactics"],
-        safe_score=analysis["safe_score"],
-    )
+    try:
+        record = ThreatHistory.objects.create(
+            user=user,
+            source_type=content_type,
+            content=content,
+            result=analysis["result"],
+            phishing_probability=analysis["phishing_probability"],
+            tactics=analysis["tactics"],
+            safe_score=analysis["safe_score"],
+        )
+    except DatabaseError:
+        logger.exception("Could not save scan history.")
+        return JsonResponse(
+            {"error": "Scan results could not be saved. Please try again."},
+            status=503,
+        )
 
     # --------------------------------------------------------
     # RETURN JSON RESPONSE
@@ -832,6 +868,51 @@ def perform_scan(request, content_type, user):
 # EXISTING SESSION-AUTHENTICATED API
 # ============================================================
 
+def _scan_rate_limit_response(user_id):
+    """
+    Apply a per-account fixed-window limit to authenticated scan requests.
+
+    The default LocMemCache is process-local. This is appropriate for the
+    current single-instance deployment; use a shared cache before scaling
+    across multiple instances or worker processes.
+    """
+    limit = max(1, int(getattr(settings, "SCAN_API_RATE_LIMIT", 60)))
+    window = max(1, int(getattr(settings, "SCAN_API_RATE_WINDOW_SECONDS", 60)))
+    user_key = hashlib.sha256(
+        f"cybershield-scan-user:{user_id}".encode("utf-8")
+    ).hexdigest()[:24]
+    cache_key = f"cybershield:scan-rate:{user_key}"
+
+    try:
+        if cache.add(cache_key, 1, timeout=window):
+            count = 1
+        else:
+            try:
+                count = cache.incr(cache_key)
+            except ValueError:
+                # The window may have expired between add() and incr().
+                if cache.add(cache_key, 1, timeout=window):
+                    count = 1
+                else:
+                    count = cache.incr(cache_key)
+    except Exception:
+        logger.exception("Scan API rate limiter is unavailable.")
+        return JsonResponse(
+            {"error": "Scan service temporarily unavailable. Please try again."},
+            status=503,
+        )
+
+    if count > limit:
+        response = JsonResponse(
+            {"error": "Too many scan requests. Please wait before trying again."},
+            status=429,
+        )
+        response["Retry-After"] = str(window)
+        return response
+
+    return None
+
+
 def scan_api(request, content_type):
 
     if not request.user.is_authenticated:
@@ -839,6 +920,13 @@ def scan_api(request, content_type):
             {"error": "Authentication required."},
             status=401,
         )
+
+    if request.method != "POST":
+        return perform_scan(request, content_type, request.user)
+
+    rate_limit_response = _scan_rate_limit_response(request.user.pk)
+    if rate_limit_response is not None:
+        return rate_limit_response
 
     return perform_scan(
         request,
@@ -900,6 +988,10 @@ def extension_scan_api(request, content_type):
             {"error": "Invalid or revoked API token."},
             status=401,
         )
+
+    rate_limit_response = _scan_rate_limit_response(token_record.user_id)
+    if rate_limit_response is not None:
+        return rate_limit_response
 
     # Record the last successful token authentication.
     token_record.last_used_at = now()
