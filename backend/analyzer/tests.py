@@ -1149,4 +1149,4 @@ class PublicLegalPageTests(TestCase):
         response = self.client.get(reverse("terms_of_service"))
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, "legal/terms_of_service.html")
-        self.assertContains(response, "not guaranteed")
+        self.assertContains(response, "not instant or guaranteed")
